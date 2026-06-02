@@ -1,6 +1,8 @@
 # Shansony — B2B-лендинг
 
-B2B-сайт компании Shansony: поставки из Китая и брендирование под ключ. Публичная витрина + лёгкая админка для управления категориями.
+> **Полная техническая документация:** [docs/TECHNICAL.md](docs/TECHNICAL.md) · **GitHub:** [github.com/5eeee/shansony](https://github.com/5eeee/shansony) · **Прод:** https://shansony.ru/
+
+B2B-сайт компании Shansony
 
 **Прод:** https://shansony.ru/
 
