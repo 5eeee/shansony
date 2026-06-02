@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Админка — категории · Shansony</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <div>
+        <h1>Категории товаров</h1>
+        <p class="sub">Управление списком на главной странице. Пароль задаётся в <code>ADMIN_PASSWORD</code> (см. <code>.env</code>).</p>
+      </div>
+      <a href="/">← На сайт</a>
+    </header>
+
+    <div id="login-block" class="card">
+      <h2 class="h2" style="margin:0 0 1rem;font-size:1.1rem">Вход</h2>
+      <form id="login-form">
+        <label for="pass">Пароль</label>
+        <input type="password" id="pass" name="password" autocomplete="current-password" required>
+        <button type="submit" class="btn-primary">Войти</button>
+        <p id="login-msg" class="msg" role="status"></p>
+      </form>
+    </div>
+
+    <div id="admin-block" class="hidden">
+      <div class="card" style="margin-bottom:1rem">
+        <div class="row" style="justify-content: space-between; width: 100%">
+          <span style="color: var(--muted); font-size: 0.9rem">Сессия активна</span>
+          <button type="button" class="btn-ghost btn-sm" id="logout-btn">Выйти</button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:1.5rem">
+        <h2 style="margin:0 0 1rem;font-size:1.1rem">Новая категория</h2>
+        <form id="add-form">
+          <label for="f-name">Название *</label>
+          <input type="text" id="f-name" name="name" required maxlength="120" placeholder="Например: Текстиль для HoReCa">
+          <label for="f-desc">Краткое описание / примеры</label>
+          <textarea id="f-desc" name="description" rows="2" maxlength="500" placeholder="одна-две строки, что входит в категорию"></textarea>
+          <button type="submit" class="btn-primary">Добавить</button>
+        </form>
+        <p id="add-msg" class="msg" role="status"></p>
+      </div>
+
+      <div class="card">
+        <h2 style="margin:0 0 1rem;font-size:1.1rem">Текущий список</h2>
+        <p id="list-empty" class="sub" style="margin:0 0 1rem">Загрузка…</p>
+        <div id="list"></div>
+      </div>
+    </div>
+  </div>
+  <script>
+(function () {
+  var listEl = document.getElementById('list');
+  var listEmpty = document.getElementById('list-empty');
+  var loginBlock = document.getElementById('login-block');
+  var adminBlock = document.getElementById('admin-block');
+  var loginForm = document.getElementById('login-form');
+  var loginMsg = document.getElementById('login-msg');
+  var addForm = document.getElementById('add-form');
+  var addMsg = document.getElementById('add-msg');
+  var logoutBtn = document.getElementById('logout-btn');
+
+  function json(url, options) {
+    return fetch(url, {
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      ...options
+    }).then(function (r) {
+      if (!r.ok) {
+        return r.json().then(function (b) { throw new Error(b.error || r.statusText); });
+      }
+      return r.json();
+    });
+  }
+
+  function showPanel(admin) {
+    if (admin) {
+      loginBlock.classList.add('hidden');
+      adminBlock.classList.remove('hidden');
+    } else {
+      loginBlock.classList.remove('hidden');
+      adminBlock.classList.add('hidden');
+    }
+  }
+
+  function renderList(cats) {
+    if (!cats || !cats.length) {
+      listEmpty.textContent = 'Категорий пока нет. Добавьте первую выше.';
+      listEl.innerHTML = '';
+      return;
+    }
+    listEmpty.textContent = '';
+    listEl.innerHTML = cats
+      .map(function (c) {
+        return (
+          '<div class="item" data-id="' + escapeAttr(c.id) + '">' +
+          '<h3>' + escapeHtml(c.name) + '</h3>' +
+          (c.description ? '<p>' + escapeHtml(c.description) + '</p>' : '<p class="sub">—</p>') +
+          '<div class="row">' +
+          '<button type="button" class="btn-danger btn-sm" data-act="delete">Удалить</button>' +
+          '</div></div>'
+        );
+      })
+      .join('');
+
+    listEl.querySelectorAll('[data-act="delete"]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var item = btn.closest('.item');
+        var id = item && item.getAttribute('data-id');
+        if (!id || !window.confirm('Удалить эту категорию?')) return;
+        json('/api/categories/' + encodeURIComponent(id), { method: 'DELETE' })
+          .then(function () {
+            return load();
+          })
+          .catch(function (e) {
+            addMsg.className = 'msg err';
+            addMsg.textContent = e.message || 'Ошибка';
+          });
+      });
+    });
+  }
+
+  function escapeHtml(s) {
+    if (!s) return '';
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+  function escapeAttr(s) {
+    return escapeHtml(s);
+  }
+
+  function load() {
+    return json('/api/categories', { method: 'GET' })
+      .then(function (data) {
+        renderList(data.categories || []);
+      })
+      .catch(function () {
+        listEmpty.textContent = 'Ошибка загрузки. Проверьте, что запущен сервер (npm start).';
+        listEl.innerHTML = '';
+      });
+  }
+
+  json('/api/auth', { method: 'GET' })
+    .then(function (d) {
+      showPanel(!!d.admin);
+      if (d.admin) return load();
+    })
+    .catch(function () {
+      showPanel(false);
+    });
+
+  loginForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var pass = document.getElementById('pass').value;
+    loginMsg.textContent = '';
+    json('/api/login', { method: 'POST', body: JSON.stringify({ password: pass }) })
+      .then(function () {
+        showPanel(true);
+        return load();
+      })
+      .catch(function (err) {
+        loginMsg.className = 'msg err';
+        loginMsg.textContent = err.message || 'Ошибка входа';
+      });
+  });
+
+  addForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    addMsg.textContent = '';
+    addMsg.className = 'msg';
+    var name = document.getElementById('f-name').value.trim();
+    var description = document.getElementById('f-desc').value.trim();
+    if (!name) return;
+    json('/api/categories', {
+      method: 'POST',
+      body: JSON.stringify({ name: name, description: description })
+    })
+      .then(function () {
+        addMsg.className = 'msg ok';
+        addMsg.textContent = 'Добавлено.';
+        addForm.reset();
+        return load();
+      })
+      .catch(function (err) {
+        if (err.message && err.message.indexOf('401') !== -1) {
+          addMsg.className = 'msg err';
+          addMsg.textContent = 'Сессия истекла. Войдите снова.';
+          showPanel(false);
+          return;
+        }
+        addMsg.className = 'msg err';
+        addMsg.textContent = err.message || 'Ошибка';
+      });
+  });
+
+  logoutBtn.addEventListener('click', function () {
+    json('/api/logout', { method: 'POST' }).then(function () {
+      showPanel(false);
+    });
+  });
+})();
+  </script>
+</body>
+</html>
